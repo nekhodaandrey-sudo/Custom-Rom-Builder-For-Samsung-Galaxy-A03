@@ -7,13 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       GSI:
-        description: 'GSI Image Direct Link' # supports .img, .7z, .xz, .gz, .zip, .img (wait i still have .img support?)
+        description: 'GSI Image Direct Link'
         required: true
         default: 'https://github.com/cawilliamson/treble_restlessos/releases/download/17.0.0-202611021750/RestlessOS-arm64-ab-17.0.0-202611021750.img.xz'
       NAME:
         description: 'Rom Name'
         required: true
-        default: 'RestlessOS-17.0-arm64_ab.7z'
+        default: 'EvolutionX-9.9.3-arm64_bgN.7z'
       VERSION:
         description: 'Baseband Version'
         required: true
@@ -42,7 +42,7 @@ jobs:
         cd lpbinary
         bash install.sh
 
-    - name: Downloading Your GSI And Extracting # can change -x 8 -s 8 to -x 4 -s 4 (recommended for lower limitrates since 16 is not viable for speed)
+    - name: Downloading Your GSI And Extracting
       run: |
         cd lpbinary/binary
 
@@ -69,37 +69,30 @@ jobs:
           echo "Error: Downloaded file is HTML/text instead of a GSI image. Check your URL."
           exit 1
         elif echo "$FILE_TYPE" | grep -qi '7-zip'; then
-          echo "Detected 7z archive. Extracting..."
           7z x gsi_archive -osys/
         elif echo "$FILE_TYPE" | grep -qi 'Zip archive'; then
-          echo "Detected Zip archive. Extracting..."
           unzip gsi_archive -d sys/
         elif echo "$FILE_TYPE" | grep -qi 'gzip'; then
-          echo "Detected Gzip archive. Extracting..."
           mv gsi_archive sys/gsi.img.gz
           cd sys && gunzip gsi.img.gz && cd ..
         elif echo "$FILE_TYPE" | grep -qi 'XZ'; then
-          echo "Detected XZ archive. Extracting..."
           mv gsi_archive sys/gsi.img.xz
           cd sys && unxz gsi.img.xz && cd ..
         else
-          echo "Detected raw image or uncompressed file."
           mv gsi_archive sys/system.img
         fi
 
         rm -f gsi_archive
-
         IMG_FOUND=$(find sys -type f -name "*.img" | head -n 1)
         if [ -z "$IMG_FOUND" ]; then
           echo "Error: No .img file found after extraction."
           exit 1
         fi
-
         mv "$IMG_FOUND" system.img
         rm -rf sys
         ls -lh system.img
 
-    - name: Preparing Files # can change -x 8 -s 8 to -x 4 -s 4 (recommended for lower limitrates since 16 is not viable for speed)
+    - name: Preparing Files
       run: |
         cd lpbinary/binary
 
@@ -116,14 +109,11 @@ jobs:
         }
 
         VENDOR_URL=$(to_sf_mirror "${{ github.event.inputs.VENDOR }}")
-        PRODUCT_URL=$(to_sf_mirror "https://sourceforge.net/projects/a03-file/files/A035FXXS9CYG1/product.img/download")
         SYSTEM_EXT_URL=$(to_sf_mirror "https://sourceforge.net/projects/a03-file/files/A035FXXS9CYG1/system_ext.img/download")
 
         aria2c -x 8 -s 8 -k 1M --summary-interval=0 --max-tries=5 --retry-wait=3 --user-agent="curl/8.16.0" "$VENDOR_URL" -o vendor.img
-        aria2c -x 8 -s 8 -k 1M --summary-interval=0 --max-tries=5 --retry-wait=3 --user-agent="curl/8.16.0" "$PRODUCT_URL" -o product.img
         aria2c -x 8 -s 8 -k 1M --summary-interval=0 --max-tries=5 --retry-wait=3 --user-agent="curl/8.16.0" "$SYSTEM_EXT_URL" -o system_ext.img
-        
-        ls -lh system.img vendor.img product.img system_ext.img
+        ls -lh system.img vendor.img system_ext.img
 
     - name: Packing
       run: |
@@ -136,19 +126,19 @@ jobs:
         cd lpbinary/binary
         tar -cvf super.tar super.img
         rm -f super.img
-        7z a "${{ github.event.inputs.NAME }}" super.tar
+        7z a -v1900m -mx=9 "${{ github.event.inputs.NAME }}" super.tar
         rm -f super.tar
 
     - name: Upload to Release
       uses: softprops/action-gh-release@v2
       with:
-        files: lpbinary/binary/${{ github.event.inputs.NAME }}
+        files: lpbinary/binary/${{ github.event.inputs.NAME }}*
         name: ${{ github.event.inputs.NAME }}-${{ github.run_id }}
         tag_name: build-${{ github.run_id }}
         body: |
           Device: Samsung Galaxy A03
           Version: ${{ github.event.inputs.VERSION }}
           Rom Name: ${{ github.event.inputs.NAME }}
-          Flash: Extract the 7z file and flash through ODIN in AP Section.
+          Flash: Download all parts (.001, .002...), extract .001 with 7-Zip, flash super.tar in Odin AP slot.
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
